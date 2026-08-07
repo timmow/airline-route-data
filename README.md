@@ -7,6 +7,14 @@ The file is indexed by IATA airport code. Routes specify the destination airport
 
 You probably want to look at [airline_routes.json](airline_routes.json).
 
+Always take the shortest flight
+-------------------------------
+
+[shortest_flight_walk.py](shortest_flight_walk.py) plays a game with this data:
+land somewhere, always board the shortest flight to an airport you haven't
+visited yet, and see how far you get. Heathrow strands you in Campbeltown after
+five flights. Write-up: [SHORTEST_FLIGHT_WALK.md](SHORTEST_FLIGHT_WALK.md).
+
 A nice map of the data
 ----------------------
 <img src="https://raw.githubusercontent.com/Jonty/airline-route-data/master/map.png">
