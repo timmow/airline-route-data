@@ -13,7 +13,11 @@ Always take the shortest flight
 [shortest_flight_walk.py](shortest_flight_walk.py) plays a game with this data:
 land somewhere, always board the shortest flight to an airport you haven't
 visited yet, and see how far you get. Heathrow strands you in Campbeltown after
-five flights. Write-up: [SHORTEST_FLIGHT_WALK.md](SHORTEST_FLIGHT_WALK.md).
+five flights.
+
+- **Interactive site: https://timmow.github.io/airline-route-data/**
+- Write-up: [SHORTEST_FLIGHT_WALK.md](SHORTEST_FLIGHT_WALK.md)
+- Rebuild the site with `python3 build_site.py` (output lands in `site/`)
 
 A nice map of the data
 ----------------------

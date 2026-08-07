@@ -1,5 +1,8 @@
 # Always take the shortest flight
 
+**[Interactive version →](https://timmow.github.io/airline-route-data/)** — pick any
+airport, trace the walk on a map, and browse the leaderboards.
+
 What happens if you land at an airport, look at the departure board, and always
 board the shortest flight available? Run by
 [`shortest_flight_walk.py`](shortest_flight_walk.py) over `airline_routes.json`

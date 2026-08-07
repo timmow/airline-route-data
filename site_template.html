@@ -1,0 +1,831 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Always take the shortest flight</title>
+<meta name="description" content="What happens if you always board the shortest flight available? A greedy walk over every airport on earth.">
+<style>
+:root {
+  color-scheme: light;
+  --surface-1: #fcfcfb;
+  --page: #f9f9f7;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11,11,11,0.10);
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --seq-100: #cde2fb; --seq-250: #86b6ef; --seq-400: #3987e5;
+  --seq-500: #256abf; --seq-600: #184f95; --seq-700: #0d366b;
+  /* Heatmap ramp: one hue, low→high. Ink is picked per step for contrast, so
+     it is declared alongside the step rather than derived from the theme. */
+  --h1: #cde2fb; --h1i: #0b0b0b;
+  --h2: #86b6ef; --h2i: #0b0b0b;
+  --h3: #3987e5; --h3i: #0b0b0b;
+  --h4: #256abf; --h4i: #ffffff;
+  --h5: #0d366b; --h5i: #ffffff;
+  --context: rgba(11,11,11,0.34);
+  --ocean: #eceae4;
+  --land: #fbfbf9;
+  --coast: rgba(11,11,11,0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --surface-1: #1a1a19;
+    --page: #0d0d0d;
+    --text-primary: #ffffff;
+    --text-secondary: #c3c2b7;
+    --text-muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255,255,255,0.10);
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    /* Dark mode re-steps the same hue against the dark surface rather than
+       reusing the light steps: low sits near the surface, high reads brightest. */
+    --h1: #0d366b; --h1i: #ffffff;
+    --h2: #184f95; --h2i: #ffffff;
+    --h3: #256abf; --h3i: #ffffff;
+    --h4: #3987e5; --h4i: #0b0b0b;
+    --h5: #86b6ef; --h5i: #0b0b0b;
+    --context: rgba(255,255,255,0.30);
+    --ocean: #101010;
+    --land: #1f1f1e;
+    --coast: rgba(255,255,255,0.16);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-1: #1a1a19;
+  --page: #0d0d0d;
+  --text-primary: #ffffff;
+  --text-secondary: #c3c2b7;
+  --text-muted: #898781;
+  --grid: #2c2c2a;
+  --axis: #383835;
+  --border: rgba(255,255,255,0.10);
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  /* Dark mode re-steps the same hue against the dark surface rather than
+     reusing the light steps: low sits near the surface, high reads brightest. */
+  --h1: #0d366b; --h1i: #ffffff;
+  --h2: #184f95; --h2i: #ffffff;
+  --h3: #256abf; --h3i: #ffffff;
+  --h4: #3987e5; --h4i: #0b0b0b;
+  --h5: #86b6ef; --h5i: #0b0b0b;
+  --context: rgba(255,255,255,0.30);
+  --ocean: #101010;
+  --land: #1f1f1e;
+  --coast: rgba(255,255,255,0.16);
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text-primary);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px 80px; }
+h1, h2, h3 { line-height: 1.2; letter-spacing: -0.015em; margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3.1rem); font-weight: 620; }
+h2 { font-size: clamp(1.35rem, 3vw, 1.7rem); font-weight: 600; margin-bottom: 8px; }
+h3 { font-size: 1.02rem; font-weight: 600; }
+p { margin: 0 0 14px; }
+a { color: var(--series-1); }
+.lede { font-size: 1.12rem; color: var(--text-secondary); max-width: 62ch; }
+.muted { color: var(--text-muted); }
+.sec { margin-top: 64px; }
+.sec > p { max-width: 68ch; color: var(--text-secondary); }
+
+header { padding: 68px 0 8px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+header .kicker {
+  font-size: 0.78rem; letter-spacing: 0.09em; text-transform: uppercase;
+  color: var(--text-muted); margin-bottom: 14px;
+}
+.rule {
+  margin: 26px 0 34px; padding: 18px 22px; background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 12px; max-width: 66ch;
+}
+.rule strong { font-weight: 600; }
+
+/* ---- stat tiles ---- */
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 24px 0 0; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+.tile .v { font-size: 2rem; font-weight: 620; letter-spacing: -0.02em; }
+.tile .l { font-size: 0.85rem; color: var(--text-secondary); margin-top: 2px; }
+
+/* ---- cards ---- */
+.card {
+  background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 14px; padding: 20px 22px 22px; margin-top: 18px;
+}
+.card > h3 { margin-bottom: 2px; }
+.card .sub { font-size: 0.88rem; color: var(--text-muted); margin-bottom: 16px; }
+
+/* ---- controls ---- */
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+.controls label { font-size: 0.88rem; color: var(--text-secondary); }
+input[type="search"], select {
+  font: inherit; font-size: 0.94rem; padding: 9px 12px; min-height: 40px;
+  color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--axis); border-radius: 9px; min-width: 260px;
+}
+input[type="search"]:focus-visible, select:focus-visible, button:focus-visible {
+  outline: 2px solid var(--series-1); outline-offset: 2px;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+button.chip {
+  font: inherit; font-size: 0.86rem; padding: 7px 13px; min-height: 34px;
+  background: var(--surface-1); color: var(--text-secondary);
+  border: 1px solid var(--axis); border-radius: 999px; cursor: pointer;
+}
+button.chip:hover { border-color: var(--series-1); color: var(--text-primary); }
+button.chip[aria-pressed="true"] {
+  background: var(--series-1); border-color: var(--series-1); color: #fff;
+}
+button.linky {
+  font: inherit; font-size: 0.85rem; background: none; border: none; cursor: pointer;
+  color: var(--series-1); padding: 4px 0; text-decoration: underline;
+}
+
+/* ---- legend ---- */
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 0.85rem; color: var(--text-secondary); margin-top: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.swatch { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+.swatch.line { width: 18px; height: 2px; border-radius: 1px; }
+
+/* ---- map ---- */
+.mapbox { position: relative; background: var(--ocean); border-radius: 10px; overflow: hidden; }
+.mapbox svg { display: block; width: 100%; height: auto; }
+
+/* ---- tooltip ---- */
+.tip {
+  position: fixed; z-index: 40; pointer-events: none; opacity: 0;
+  transition: opacity .12s; background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 9px;
+  padding: 9px 12px; font-size: 0.84rem; line-height: 1.45;
+  box-shadow: 0 6px 22px rgba(0,0,0,.16); max-width: 260px;
+}
+.tip b { font-weight: 600; }
+
+/* ---- tables ---- */
+.scroller { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { font-weight: 600; color: var(--text-secondary); font-size: 0.82rem; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr:last-child td { border-bottom: none; }
+tr.final td { font-weight: 600; }
+
+/* ---- bar charts ---- */
+.bars { display: grid; gap: 6px; }
+.bar-row { display: grid; grid-template-columns: minmax(96px, auto) 1fr auto; gap: 12px; align-items: center; font-size: 0.87rem; }
+.bar-row .name { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-track { display: block; background: var(--grid); border-radius: 4px; height: 15px; }
+.bar-fill { display: block; background: var(--series-1); border-radius: 4px; height: 100%; min-width: 2px; }
+.bar-row .val { font-variant-numeric: tabular-nums; color: var(--text-primary); }
+
+/* ---- histogram ---- */
+.hist { display: flex; align-items: flex-end; gap: 2px; height: 190px; padding-top: 22px; }
+.hist .col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; position: relative; cursor: default; }
+.hist .col i { display: block; background: var(--series-1); border-radius: 4px 4px 0 0; min-height: 2px; }
+.hist .col:hover i { background: var(--seq-600); }
+.hist-axis { display: flex; gap: 2px; margin-top: 6px; font-size: 0.72rem; color: var(--text-muted); }
+.hist-axis span { flex: 1; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* ---- heatmap ---- */
+.heat { border-collapse: separate; border-spacing: 2px; font-size: 0.84rem; }
+.heat th { padding: 4px 6px; border: none; font-size: 0.78rem; }
+.heat th.row { text-align: right; }
+.heat td { padding: 0; border: none; }
+.heat td .cell {
+  min-width: 62px; padding: 10px 6px; border-radius: 5px; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- featured ---- */
+.feat { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin-top: 18px; }
+.feat article {
+  background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 13px; padding: 18px 20px; display: flex; flex-direction: column;
+}
+.feat h3 { margin-bottom: 6px; }
+.feat .meta { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 10px; font-variant-numeric: tabular-nums; }
+.feat p { font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 14px; }
+.feat button { align-self: flex-start; margin-top: auto; }
+
+footer { margin-top: 72px; padding-top: 24px; border-top: 1px solid var(--border); font-size: 0.87rem; color: var(--text-muted); }
+footer ul { padding-left: 18px; margin: 10px 0; }
+.hidden { display: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="kicker">airline-route-data · greedy walks</div>
+  <h1>Always take the shortest flight</h1>
+  <p class="lede">You land at an airport, look at the departure board, and board
+  the shortest flight available. Then you do it again. How far do you get?</p>
+
+  <div class="rule">
+    <p><strong>The rule.</strong> From wherever you are, take the shortest
+    outbound route — by distance — to an airport you have not already visited.
+    Stop when every destination on the board is somewhere you have been.</p>
+    <p style="margin-bottom:0" class="muted">The no-revisiting clause is what
+    makes it a game. 1,182 airports have a <em>mutual</em> nearest neighbour, so
+    without it most walks end in an infinite bounce
+    (LHR→MAN→IOM→BHD→IOM→BHD→… forever).</p>
+  </div>
+
+  <div class="tiles" id="hero-tiles"></div>
+</header>
+
+<section class="sec">
+  <h2>Pick a starting airport</h2>
+  <p>Every airport on earth is drawn below — the dots alone are enough to make a
+  world map. Choose a start and the walk is traced over it.</p>
+
+  <div class="card">
+    <div class="controls">
+      <label for="picker">Start from</label>
+      <input type="search" id="picker" list="airport-list" placeholder="Airport code or city — e.g. LHR, Sydney" autocomplete="off">
+      <datalist id="airport-list"></datalist>
+      <div class="chips" id="quick-chips"></div>
+    </div>
+
+    <h3 id="walk-title">—</h3>
+    <div class="sub" id="walk-sub">—</div>
+
+    <div class="controls" style="margin-bottom:10px">
+      <button class="chip" id="frame-fit" aria-pressed="true">Zoom to walk</button>
+      <button class="chip" id="frame-world" aria-pressed="false">Whole world</button>
+    </div>
+
+    <div class="mapbox">
+      <svg id="map" viewBox="0 0 1000 500" role="img" aria-labelledby="map-title">
+        <title id="map-title">World map of the selected greedy flight walk</title>
+        <g id="map-land"></g>
+        <g id="map-context"></g>
+        <g id="map-path"></g>
+        <g id="map-marks"></g>
+      </svg>
+    </div>
+
+    <div class="legend">
+      <span><i class="swatch" style="background:var(--context)"></i> every airport in the dataset</span>
+      <span><i class="swatch line" style="background:var(--series-1)"></i> the walk</span>
+      <span><i class="swatch" style="background:var(--series-1)"></i> start</span>
+      <span><i class="swatch" style="background:var(--series-2)"></i> stranded here</span>
+    </div>
+
+    <div class="tiles" id="walk-tiles"></div>
+
+    <div style="margin-top:22px">
+      <div class="scroller">
+        <table id="itinerary">
+          <thead>
+            <tr>
+              <th class="num">#</th><th>From</th><th>To</th>
+              <th>Airport</th><th class="num">km</th><th class="num">min</th><th>Carriers</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <button class="linky" id="expand" hidden></button>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>Running it from all 3,908 airports</h2>
+  <p>Most walks are short. The median start manages five flights before the rule
+  paints it into a corner.</p>
+
+  <div class="card">
+    <h3>How many flights you get</h3>
+    <div class="sub">Number of starting airports by chain length. Hover a bar for the count.</div>
+    <div class="hist" id="hist"></div>
+    <div class="hist-axis" id="hist-axis"></div>
+  </div>
+
+  <div class="card">
+    <h3>Where everyone ends up</h3>
+    <div class="sub">Only <span id="term-count"></span> airports on earth can strand
+    you, and the top four absorb a fifth of all starts. Each is a one- or
+    two-route spur hanging off a dense regional cluster.</div>
+    <div class="bars" id="terminals"></div>
+  </div>
+
+  <div class="card">
+    <h3>You almost never leave your continent</h3>
+    <div class="sub">Rows are where the walk starts, columns where it strands you.
+    Shading is the share of that row; the number is the count of starting
+    airports. 45 airports without a continent code are excluded.</div>
+    <div class="scroller"><table class="heat" id="heat"></table></div>
+    <p class="muted" style="font-size:0.85rem;margin:14px 0 0">Europe is the
+    leakiest continent: 77 European starts end up stranded in Asia, nearly all of
+    them handed east through Russia.</p>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>The interesting ones</h2>
+  <p>Greedy walks are at their best when an airport's <em>shortest</em> option is
+  still enormous — an isolated island, a military airbridge, a white elephant with
+  one route. That first leg decides everything that follows.</p>
+  <div class="feat" id="featured"></div>
+</section>
+
+<section class="sec">
+  <h2>What if "shortest" meant quickest?</h2>
+  <p>Ranking by scheduled flight time instead of distance barely changes any
+  single decision, but it changes almost every destination — one disagreement
+  early sends the chain down a different branch it never recovers from.</p>
+  <div class="tiles">
+    <div class="tile"><div class="v">83%</div><div class="l">of airports have the same shortest first hop under both rules</div></div>
+    <div class="tile"><div class="v">38%</div><div class="l">of walks still end at the same airport</div></div>
+    <div class="tile"><div class="v">31%</div><div class="l">follow an identical path start to finish</div></div>
+    <div class="tile"><div class="v">9.4%</div><div class="l">of the world funnels into Monaco's helipad under the time rule</div></div>
+  </div>
+  <p class="muted" style="font-size:0.9rem;margin-top:18px;max-width:68ch">Distance
+  is the sounder default anyway. The <code>km</code> field is clean; the
+  <code>min</code> field has ~500 routes implying speeds under 150 km/h and 56
+  implying over 1,100 km/h. A rule that always picks the minimum actively seeks
+  out anomalously low times, so greedy-by-time is mildly biased toward bad data.
+  Najaf→Baghdad is recorded as 141 km in 713 minutes.</p>
+</section>
+
+<footer>
+  <p><strong>Method &amp; caveats.</strong></p>
+  <ul>
+    <li>Distances are the <code>km</code> field in the dataset; displacement from
+    home is haversine great-circle from the airport coordinates.</li>
+    <li>Ties are broken by IATA code, so runs are reproducible. The underlying
+    data is re-scraped weekly, so the answers drift.</li>
+    <li>1,249 of 58,613 directed routes are one-way in the data, so a walk can
+    reach an airport it could not have flown back from.</li>
+    <li>One airport (KUB) has no coordinates and is absent from the map; 45 have
+    no continent code.</li>
+  </ul>
+  <p>Coastlines from <a href="https://www.naturalearthdata.com/">Natural Earth</a> (public domain).
+  Built from <a href="https://github.com/timmow/airline-route-data">airline-route-data</a>
+  by <code>shortest_flight_walk.py</code>. Original dataset by
+  <a href="https://github.com/Jonty/airline-route-data">Jonty Wareing</a>.</p>
+</footer>
+
+</div>
+<div class="tip" id="tip" role="status" aria-live="polite"></div>
+
+<script id="payload" type="application/json">__DATA__</script>
+<script>
+(function () {
+"use strict";
+const D = JSON.parse(document.getElementById("payload").textContent);
+const A = D.airports;      // [code, name, city, countryIdx, continent, lat, lon]
+const CARRIER = new Map(D.carriers);
+const S = D.stats;
+const byCode = new Map(A.map((a, i) => [a[0], i]));
+const fmt = n => n.toLocaleString("en-GB");
+const code = i => A[i][0];
+const city = i => A[i][2];
+const country = i => D.countries[A[i][3]];
+const place = i => `${city(i)}, ${country(i)}`;
+
+/* ---------- geometry ---------- */
+const W = 1000, H = 500, R = 6371.0088;
+// Equirectangular. Latitude is clipped at ±83° so the far north doesn't waste
+// half the canvas on empty ice.
+const LAT_LIMIT = 83;
+const px = lon => (lon + 180) / 360 * W;
+const py = lat => (LAT_LIMIT - Math.max(-LAT_LIMIT, Math.min(LAT_LIMIT, lat))) / (2 * LAT_LIMIT) * H;
+
+function greatCircle(i, j) {
+  const [la1, lo1] = [A[i][5], A[i][6]], [la2, lo2] = [A[j][5], A[j][6]];
+  if (la1 === null || la2 === null) return null;
+  const r = Math.PI / 180;
+  const dla = (la2 - la1) * r, dlo = (lo2 - lo1) * r;
+  const h = Math.sin(dla / 2) ** 2 +
+            Math.cos(la1 * r) * Math.cos(la2 * r) * Math.sin(dlo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/* ---------- tooltip ---------- */
+const tip = document.getElementById("tip");
+function showTip(evt, html) {
+  tip.innerHTML = html;
+  tip.style.opacity = "1";
+  const pad = 14, box = tip.getBoundingClientRect();
+  let x = evt.clientX + pad, y = evt.clientY + pad;
+  if (x + box.width > innerWidth - 8) x = evt.clientX - box.width - pad;
+  if (y + box.height > innerHeight - 8) y = evt.clientY - box.height - pad;
+  tip.style.left = Math.max(8, x) + "px";
+  tip.style.top = Math.max(8, y) + "px";
+}
+const hideTip = () => { tip.style.opacity = "0"; };
+addEventListener("scroll", hideTip, { passive: true });
+
+/* ---------- hero tiles ---------- */
+function tiles(host, items) {
+  host.innerHTML = items.map(([v, l]) =>
+    `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
+}
+tiles(document.getElementById("hero-tiles"), [
+  [fmt(S.airports), "airports in the dataset"],
+  [S.median_hops, "flights for the median start"],
+  [fmt(S.distinct_terminals), "airports can ever strand you"],
+  [fmt(S.dead_ends), "have no outbound routes at all"],
+]);
+
+/* ---------- the map ---------- */
+const NS = "http://www.w3.org/2000/svg";
+const gContext = document.getElementById("map-context");
+const gPath = document.getElementById("map-path");
+const gMarks = document.getElementById("map-marks");
+
+(function drawLand() {
+  const g = document.getElementById("map-land");
+  const p = document.createElementNS(NS, "path");
+  p.setAttribute("d", D.land.join(""));
+  p.setAttribute("fill", "var(--land)");
+  p.setAttribute("fill-rule", "evenodd");
+  p.setAttribute("stroke", "var(--coast)");
+  p.setAttribute("stroke-width", "0.7");
+  p.setAttribute("stroke-linejoin", "round");
+  g.appendChild(p);
+})();
+
+(function drawContext() {
+  // One <path> of tiny dots rather than 3,908 elements — the browser thanks us.
+  let d = "";
+  for (let i = 0; i < A.length; i++) {
+    if (A[i][5] === null) continue;
+    const x = px(A[i][6]).toFixed(1), y = py(A[i][5]).toFixed(1);
+    d += `M${x} ${y}h0.01`;
+  }
+  const p = document.createElementNS(NS, "path");
+  p.setAttribute("d", d);
+  p.setAttribute("stroke", "var(--context)");
+  p.setAttribute("stroke-width", "2.2");
+  p.setAttribute("stroke-linecap", "round");
+  p.setAttribute("fill", "none");
+  gContext.appendChild(p);
+})();
+
+// A leg that crosses the antimeridian is split so it exits one edge and
+// re-enters the other, instead of drawing a false line back across the map.
+function legSegments(lonA, lonB) {
+  let d = lonB - lonA;
+  if (Math.abs(d) <= 180) return [[lonA, lonB]];
+  const wrapped = d > 0 ? d - 360 : d + 360;
+  const edge = wrapped > 0 ? 180 : -180;
+  return [[lonA, lonA + (edge - lonA)], [-edge, lonB]];
+}
+
+// The view is either the whole world or a box fitted around the current walk.
+// Fitting keeps a floor on the span so a five-hop UK walk still shows enough
+// coastline to be recognisable.
+const MIN_SPAN = 70;           // in viewBox units, of 1000 across
+let frameMode = "fit";
+let currentSeq = [];
+
+function frameFor(seq) {
+  if (frameMode === "world" || seq.length < 2) return [0, 0, W, H];
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const i of seq) {
+    const x = px(A[i][6]), y = py(A[i][5]);
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  const pad = 0.18;
+  let w = Math.max((x1 - x0) * (1 + pad * 2), MIN_SPAN);
+  let h = Math.max((y1 - y0) * (1 + pad * 2), MIN_SPAN / 2);
+  // Hold the 2:1 aspect so the projection stays undistorted.
+  if (w / h > 2) h = w / 2; else w = h * 2;
+  let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  cx = Math.min(W - w / 2, Math.max(w / 2, cx));
+  cy = Math.min(H - h / 2, Math.max(h / 2, cy));
+  if (w >= W) { w = W; cx = W / 2; h = H; cy = H / 2; }
+  return [cx - w / 2, cy - h / 2, w, h];
+}
+
+// Labels are placed one at a time against the boxes already on screen: above the
+// dot if it is free, then below, right, left. A label with nowhere to go is
+// dropped — the itinerary table still carries every stop.
+function placeLabels(labels, em) {
+  const CANDIDATES = [
+    [0, -1.1 * em, "middle"],
+    [0, 1.9 * em, "middle"],
+    [0.9 * em, 0.35 * em, "start"],
+    [-0.9 * em, 0.35 * em, "end"],
+  ];
+  const overlaps = (a, b) => !(a.x + a.width < b.x || b.x + b.width < a.x ||
+                               a.y + a.height < b.y || b.y + b.height < a.y);
+  // Endpoints matter most, so they claim their spot first.
+  const order = [...labels].sort((a, b) =>
+    Number(b.dataset.anchor || 0) - Number(a.dataset.anchor || 0));
+  const placed = [];
+
+  for (const el of order) {
+    el.removeAttribute("display");
+    let done = false;
+    for (const [dx, dy, anchor] of CANDIDATES) {
+      el.setAttribute("dx", dx.toFixed(2));
+      el.setAttribute("dy", dy.toFixed(2));
+      el.setAttribute("text-anchor", anchor);
+      const box = el.getBBox();
+      if (!placed.some(r => overlaps(box, r))) {
+        placed.push(box);
+        done = true;
+        break;
+      }
+    }
+    if (!done) el.setAttribute("display", "none");
+  }
+}
+
+function applyFrame() {
+  const [x, y, w, h] = frameFor(currentSeq);
+  const svg = document.getElementById("map");
+  svg.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
+  // Counter-scale the marks so strokes and dots stay a constant screen size.
+  const k = W / w;
+  gContext.querySelector("path").setAttribute("stroke-width", (2.2 / k).toFixed(2));
+  document.querySelector("#map-land path").setAttribute("stroke-width", (0.7 / k).toFixed(2));
+  for (const el of gPath.children) el.setAttribute("stroke-width", (2 / k).toFixed(2));
+  const labels = [];
+  for (const el of gMarks.children) {
+    if (el.dataset.label) {
+      el.setAttribute("font-size", (13 / k).toFixed(2));
+      el.setAttribute("stroke-width", (3 / k).toFixed(2));
+      labels.push(el);
+      continue;
+    }
+    el.setAttribute("r", (Number(el.dataset.r) / k).toFixed(2));
+    if (el.dataset.stroke) el.setAttribute("stroke-width", (2 / k).toFixed(2));
+  }
+  placeLabels(labels, 13 / k);
+}
+
+function drawWalk(start, legs) {
+  gPath.textContent = "";
+  gMarks.textContent = "";
+  const seq = [start, ...legs.map(l => l[0])].filter(i => A[i][5] !== null);
+  currentSeq = seq;
+
+  for (let k = 0; k < seq.length - 1; k++) {
+    const a = seq[k], b = seq[k + 1];
+    for (const [lo1, lo2] of legSegments(A[a][6], A[b][6])) {
+      const line = document.createElementNS(NS, "path");
+      line.setAttribute("d", `M${px(lo1)} ${py(A[a][5])}L${px(lo2)} ${py(A[b][5])}`);
+      line.setAttribute("stroke", "var(--series-1)");
+      line.setAttribute("stroke-width", "2");
+      line.setAttribute("stroke-linecap", "round");
+      line.setAttribute("fill", "none");
+      line.setAttribute("opacity", "0.85");
+      gPath.appendChild(line);
+    }
+  }
+
+  seq.forEach((i, k) => {
+    const last = k === seq.length - 1;
+    const first = k === 0;
+    const dot = document.createElementNS(NS, "circle");
+    dot.setAttribute("cx", px(A[i][6]));
+    dot.setAttribute("cy", py(A[i][5]));
+    dot.dataset.r = first || last ? 6 : 3.2;
+    dot.dataset.stroke = "1";
+    dot.setAttribute("r", first || last ? 6 : 3.2);
+    dot.setAttribute("fill", last && !first ? "var(--series-2)"
+                           : first ? "var(--series-1)" : "var(--surface-1)");
+    dot.setAttribute("stroke", last && !first ? "var(--series-2)" : "var(--series-1)");
+    dot.setAttribute("stroke-width", "2");
+    gMarks.appendChild(dot);
+
+    // Generous invisible hit area — the visible dot is far below 24px.
+    const hit = document.createElementNS(NS, "circle");
+    hit.setAttribute("cx", px(A[i][6]));
+    hit.setAttribute("cy", py(A[i][5]));
+    hit.dataset.r = 13;
+    hit.setAttribute("r", 13);
+    hit.setAttribute("fill", "transparent");
+    hit.style.cursor = "pointer";
+    const role = first ? "Start" : last ? "Stranded here" : `Stop ${k}`;
+    hit.addEventListener("mousemove", e => showTip(e,
+      `<b>${code(i)}</b> · ${A[i][1]}<br>${place(i)}<br><span class="muted">${role}</span>`));
+    hit.addEventListener("mouseleave", hideTip);
+    gMarks.appendChild(hit);
+
+    if (seq.length <= 14) {
+      const text = document.createElementNS(NS, "text");
+      text.setAttribute("x", px(A[i][6]));
+      text.setAttribute("y", py(A[i][5]));
+      text.setAttribute("text-anchor", "middle");
+      text.setAttribute("fill", "var(--text-primary)");
+      text.setAttribute("font-size", "13");
+      text.setAttribute("font-weight", first || last ? "700" : "500");
+      text.setAttribute("paint-order", "stroke");
+      text.setAttribute("stroke", "var(--ocean)");
+      text.setAttribute("stroke-width", "3");
+      text.setAttribute("stroke-linejoin", "round");
+      text.textContent = code(i);
+      text.dataset.label = "1";
+      text.dataset.anchor = first || last ? "1" : "0";
+      gMarks.appendChild(text);
+    }
+  });
+
+  applyFrame();
+}
+
+/* ---------- itinerary ---------- */
+const tbody = document.querySelector("#itinerary tbody");
+const expand = document.getElementById("expand");
+let expanded = false, currentLegs = [], currentStart = 0;
+const PREVIEW = 12;
+
+function renderItinerary() {
+  const legs = currentLegs;
+  if (!legs.length) {
+    tbody.innerHTML = `<tr><td colspan="7">No outbound routes at all — you never leave.</td></tr>`;
+    expand.hidden = true;
+    return;
+  }
+  const show = expanded || legs.length <= PREVIEW
+    ? legs.map((l, i) => [l, i])
+    : [...legs.slice(0, PREVIEW - 1).map((l, i) => [l, i]), [legs[legs.length - 1], legs.length - 1]];
+
+  let from = currentStart;
+  const froms = [currentStart, ...legs.map(l => l[0])];
+  tbody.innerHTML = show.map(([l, i], k) => {
+    const gap = !expanded && legs.length > PREVIEW && k === PREVIEW - 1;
+    const carriers = l[3].map(c => CARRIER.get(D.carriers[c][0]) || D.carriers[c][1]).join(", ");
+    const row = `<tr class="${i === legs.length - 1 ? "final" : ""}">
+      <td class="num">${i + 1}</td>
+      <td>${code(froms[i])}</td>
+      <td>${code(l[0])}</td>
+      <td>${A[l[0]][1]} — ${place(l[0])}</td>
+      <td class="num">${fmt(l[1])}</td>
+      <td class="num">${fmt(l[2])}</td>
+      <td>${carriers || "—"}</td></tr>`;
+    return gap ? `<tr><td colspan="7" class="muted">… ${legs.length - PREVIEW} more flights …</td></tr>` + row : row;
+  }).join("");
+
+  expand.hidden = legs.length <= PREVIEW;
+  expand.textContent = expanded ? "Show fewer flights" : `Show all ${legs.length} flights`;
+}
+expand.addEventListener("click", () => { expanded = !expanded; renderItinerary(); });
+
+/* ---------- selection ---------- */
+function select(i) {
+  const legs = D.walks[i];
+  currentLegs = legs; currentStart = i; expanded = false;
+
+  const path = [i, ...legs.map(l => l[0])];
+  const end = path[path.length - 1];
+  const totalKm = legs.reduce((s, l) => s + l[1], 0);
+  const totalMin = legs.reduce((s, l) => s + l[2], 0);
+  const countries = new Set(path.map(p => A[p][3])).size;
+  let far = 0;
+  for (const p of path) { const d = greatCircle(i, p); if (d && d > far) far = d; }
+  const endDist = greatCircle(i, end);
+
+  document.getElementById("walk-title").textContent =
+    `${code(i)} · ${A[i][1]}, ${place(i)}`;
+  document.getElementById("walk-sub").textContent = legs.length
+    ? `Stranded at ${code(end)} — ${A[end][1]}, ${place(end)}`
+    : "No outbound routes in the dataset — the walk never starts.";
+
+  tiles(document.getElementById("walk-tiles"), [
+    [fmt(legs.length), "flights"],
+    [fmt(totalKm), "km flown"],
+    [(totalMin / 60).toFixed(1), "hours in the air"],
+    [endDist === null ? "—" : fmt(Math.round(endDist)), "km from home at the end"],
+    [far ? fmt(Math.round(far)) : "—", "km at the furthest point"],
+    [fmt(countries), countries === 1 ? "country" : "countries"],
+  ]);
+
+  drawWalk(i, legs);
+  renderItinerary();
+
+  const picker = document.getElementById("picker");
+  if (picker.value !== `${code(i)} — ${place(i)}`) picker.value = `${code(i)} — ${place(i)}`;
+  for (const b of document.querySelectorAll("#quick-chips .chip"))
+    b.setAttribute("aria-pressed", String(Number(b.dataset.i) === i));
+}
+
+/* framing toggle */
+const frameButtons = {
+  fit: document.getElementById("frame-fit"),
+  world: document.getElementById("frame-world"),
+};
+for (const [mode, button] of Object.entries(frameButtons)) {
+  button.addEventListener("click", () => {
+    frameMode = mode;
+    for (const [m, b] of Object.entries(frameButtons))
+      b.setAttribute("aria-pressed", String(m === mode));
+    applyFrame();
+  });
+}
+
+/* picker */
+const datalist = document.getElementById("airport-list");
+datalist.innerHTML = A.map(a => `<option value="${a[0]} — ${a[2]}, ${D.countries[a[3]]}"></option>`).join("");
+
+const picker = document.getElementById("picker");
+picker.addEventListener("change", () => {
+  const raw = picker.value.trim();
+  const direct = byCode.get(raw.slice(0, 3).toUpperCase());
+  if (direct !== undefined) return select(direct);
+  const hit = A.findIndex(a => `${a[2]}, ${D.countries[a[3]]}`.toLowerCase() === raw.toLowerCase());
+  if (hit >= 0) select(hit);
+});
+
+document.getElementById("quick-chips").innerHTML = D.featured
+  .map(([i, , ]) => `<button class="chip" data-i="${i}" aria-pressed="false">${code(i)}</button>`).join("");
+document.getElementById("quick-chips").addEventListener("click", e => {
+  const b = e.target.closest(".chip");
+  if (b) select(Number(b.dataset.i));
+});
+
+/* ---------- histogram ---------- */
+(function histogram() {
+  const data = S.histogram;
+  const max = Math.max(...data.map(d => d[1]));
+  document.getElementById("hist").innerHTML = data.map(([h, n]) =>
+    `<div class="col" data-h="${h}" data-n="${n}"><i style="height:${(n / max * 100).toFixed(1)}%"></i></div>`).join("");
+  document.getElementById("hist-axis").innerHTML = data.map(([h]) =>
+    `<span>${h === 30 ? "30+" : (h % 5 === 0 ? h : "")}</span>`).join("");
+
+  document.getElementById("hist").addEventListener("mousemove", e => {
+    const col = e.target.closest(".col");
+    if (!col) return hideTip();
+    const h = Number(col.dataset.h), n = Number(col.dataset.n);
+    showTip(e, `<b>${fmt(n)}</b> airports<br>${h === 30 ? "30 or more flights" : h === 1 ? "1 flight" : h + " flights"}`);
+  });
+  document.getElementById("hist").addEventListener("mouseleave", hideTip);
+})();
+
+/* ---------- terminal airports ---------- */
+(function terminals() {
+  document.getElementById("term-count").textContent = fmt(S.distinct_terminals);
+  const max = S.terminals[0][1];
+  document.getElementById("terminals").innerHTML = S.terminals.map(([i, n]) => `
+    <div class="bar-row">
+      <span class="name" title="${A[i][1]}, ${place(i)}">${code(i)} ${city(i)}</span>
+      <span class="bar-track"><span class="bar-fill" style="width:${(n / max * 100).toFixed(1)}%"></span></span>
+      <span class="val">${fmt(n)}</span>
+    </div>`).join("");
+})();
+
+/* ---------- continent heatmap ---------- */
+(function heat() {
+  const steps = [1, 2, 3, 4, 5].map(n => [`var(--h${n})`, `var(--h${n}i)`]);
+  const rows = S.matrix, names = S.continent_names, totals = S.matrix_totals;
+  let html = `<thead><tr><th></th>` +
+    names.map(n => `<th scope="col">${n}</th>`).join("") + `</tr></thead><tbody>`;
+  rows.forEach((row, r) => {
+    html += `<tr><th class="row" scope="row">${names[r]}</th>` + row.map((v, c) => {
+      const share = totals[r] ? v / totals[r] : 0;
+      const step = v === 0 ? -1 : share >= 0.7 ? 4 : share >= 0.35 ? 3 : share >= 0.12 ? 2 : share >= 0.03 ? 1 : 0;
+      const [bg, ink] = step < 0
+        ? ["var(--grid)", "var(--text-muted)"]
+        : steps[step];
+      return `<td><div class="cell" style="background:${bg};color:${ink}" title="${fmt(v)} starts (${(share * 100).toFixed(1)}%)">${v || "·"}</div></td>`;
+    }).join("") + `</tr>`;
+  });
+  document.getElementById("heat").innerHTML = html + `</tbody>`;
+})();
+
+/* ---------- featured cards ---------- */
+document.getElementById("featured").innerHTML = D.featured.map(([i, title, blurb]) => {
+  const legs = D.walks[i];
+  const end = legs.length ? legs[legs.length - 1][0] : i;
+  const km = legs.reduce((s, l) => s + l[1], 0);
+  return `<article>
+    <h3>${title}</h3>
+    <div class="meta">${code(i)} → ${code(end)} · ${legs.length} flights · ${fmt(km)} km</div>
+    <p>${blurb}</p>
+    <button class="chip" data-i="${i}">Trace this walk</button>
+  </article>`;
+}).join("");
+document.getElementById("featured").addEventListener("click", e => {
+  const b = e.target.closest("button[data-i]");
+  if (!b) return;
+  select(Number(b.dataset.i));
+  document.getElementById("map").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
+select(byCode.get("LHR"));
+})();
+</script>
+</body>
+</html>
